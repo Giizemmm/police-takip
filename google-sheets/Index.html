@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+:root{--blue:#0d3b85;--or:#e8710a;--bg:#f2f4f8;--card:#fff;--ink:#111a2b;--mute:#5b6678;--line:#dfe4ec;--red:#d4291a;--amb:#c25a00;--soft:#eaf0fa;--osoft:#fff1e4;--rsoft:#fdebea}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,.btn,input,select,textarea{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;min-height:48px;padding:0 18px;font-weight:600;cursor:pointer;text-decoration:none;background:var(--soft);color:var(--blue)}
+.or{background:var(--or);color:#fff}
+.line{background:#fff;border:1.5px solid var(--line);color:var(--ink)}
+:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+header{background:var(--blue);color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:20px}
+header p{margin:2px 0 0;font-size:13px;opacity:.75}
+main{max-width:720px;margin:auto;padding:16px}
+.add{background:var(--blue);color:#fff;border-radius:18px;padding:18px;display:grid;gap:12px}
+.add h2{margin:0;font-size:20px}
+.add p{margin:0;opacity:.8;font-size:14px}
+.add .row{display:flex;gap:10px;flex-wrap:wrap}
+.add .btn{flex:1 1 150px;min-height:54px}
+.add .ghost{background:rgba(255,255,255,.14);color:#fff}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+.st{display:flex;gap:12px;align-items:center;border-radius:12px;padding:12px;background:var(--soft);margin-bottom:12px}
+.st.warn{background:var(--osoft)}.st b{display:block}
+.spin{width:20px;height:20px;border:3px solid var(--blue);border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;flex:none}
+@keyframes sp{to{transform:rotate(360deg)}}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}}
+.full{grid-column:1/-1}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mute)}
+input,select,textarea{min-height:48px;border:1.5px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font-size:16px;font-weight:400;color:var(--ink);width:100%}
+textarea{min-height:70px}
+.acts{display:flex;gap:10px;margin-top:14px}
+.acts .or{flex:1}
+details{margin-top:12px;font-size:14px}summary{cursor:pointer;color:var(--blue);font-weight:600}
+details textarea{min-height:150px;font-size:13px;margin-top:8px}
+h3{margin:22px 0 10px;font-size:18px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.pm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 14px}
+.pm b{font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm span{color:var(--mute);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{grid-row:1/3;grid-column:2;text-align:center;border-radius:10px;padding:6px 10px;min-width:70px;font-weight:800;font-size:20px;line-height:1.05}
+.pill small{display:block;font-size:11px;font-weight:600}
+.p-red{background:var(--rsoft);color:var(--red)}.p-amb{background:var(--osoft);color:var(--amb)}.p-old{background:var(--bg);color:var(--mute)}
+.pa{display:flex;border-top:1px solid var(--line)}
+.pa>*{flex:1;border-radius:0;background:none;min-height:44px;font-size:14px}
+.pa>*+*{border-left:1px solid var(--line)}
+.empty{color:var(--mute);text-align:center;padding:18px;border:1px dashed var(--line);border-radius:14px}
+.hide{display:none!important}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;display:none;max-width:92vw}
+</style>
+</head>
+<body>
+<header><h1>Poliçe takip</h1><p>Bilgiler Google E-Tablolar'a kaydedilir</p></header>
+<main>
+  <div class="add">
+    <h2>Yeni poliçe ekle</h2>
+    <p>Fotoğrafını çek ya da PDF poliçeyi seç; bilgiler otomatik dolsun.</p>
+    <div class="row">
+      <label class="btn or">Fotoğraf çek<input type="file" class="pick" accept="image/*" capture="environment"></label>
+      <label class="btn ghost">Belgeden oku<input type="file" class="pick" accept="application/pdf,.pdf,image/*"></label>
+    </div>
+    <button class="btn ghost" id="manual" type="button">Elle gir</button>
+  </div>
+
+  <form class="box hide" id="frm">
+    <div class="st" id="st"></div>
+    <div class="grid">
+      <label class="full">Sigortalı ad soyad / unvan<input id="f_ad"></label>
+      <label>Telefon<input id="f_tel" type="tel"></label>
+      <label>TC / vergi no<input id="f_tc" inputmode="numeric"></label>
+      <label>Poliçe türü<select id="f_tur"></select></label>
+      <label>Sigorta şirketi<input id="f_sirket"></label>
+      <label>Poliçe no<input id="f_no"></label>
+      <label>Plaka<input id="f_plaka"></label>
+      <label>Prim (TL)<input id="f_prim" inputmode="decimal"></label>
+      <label>Başlangıç<input id="f_bas" type="date"></label>
+      <label>Bitiş<input id="f_bit" type="date"></label>
+      <label class="full">Not<textarea id="f_not"></textarea></label>
+    </div>
+    <details id="rawBox" class="hide"><summary>Okunan metin</summary><textarea id="raw" readonly></textarea></details>
+    <div class="acts"><button type="button" class="btn line" id="cancel">Vazgeç</button><button class="btn or" id="save">Tabloya kaydet</button></div>
+  </form>
+
+  <h3>Yaklaşan yenilemeler</h3>
+  <div id="list"><div class="empty">Yükleniyor…</div></div>
+</main>
+<div id="toast"></div>
+<script>
+{
+const TURLER=["Trafik","Kasko","DASK","Konut","Sağlık","Tamamlayıcı sağlık","Ferdi kaza","İşyeri","Seyahat","Hayat","Nakliyat","Sorumluluk","Diğer"];
+const F=["ad","tc","tel","sirket","tur","no","plaka","prim","bas","bit","not"];
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+$("f_tur").innerHTML=TURLER.map(t=>`<option>${t}</option>`).join("");
+let belge="",busy=false;
+let tt;const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(tt);tt=setTimeout(()=>t.style.display="none",4000)};
+const run=(fn,...a)=>new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...a));
+const phone=t=>{let d=String(t||"").replace(/\D/g,"");if(!d)return"";if(d.startsWith("0"))d="90"+d.slice(1);else if(d.length===10)d="90"+d;return d};
+const trd=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||"");return m?`${m[3]}.${m[2]}.${m[1]}`:""};
+
+function status(kind,html){const s=$("st");s.className="st"+(kind==="warn"?" warn":"");s.innerHTML=(kind==="busy"?'<span class="spin"></span>':"")+`<span>${html}</span>`}
+function fill(o){for(const k of F)$("f_"+k).value=o?.[k]??(k==="tur"?"Trafik":"")}
+function openForm(){$("frm").classList.remove("hide");$("frm").scrollIntoView({behavior:"smooth"})}
+function closeForm(){$("frm").classList.add("hide");belge="";$("rawBox").classList.add("hide")}
+$("manual").onclick=()=>{belge="";fill(null);status("ok","<b>Bilgileri yaz ve kaydet.</b>");openForm()};
+$("cancel").onclick=closeForm;
+
+function toBase64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)})}
+function shrink(file){return new Promise(res=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const s=Math.min(1,2400/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||file),"image/jpeg",.9)};im.onerror=()=>{URL.revokeObjectURL(u);res(file)};im.src=u})}
+
+async function scan(file){
+  if(!file||busy)return;busy=true;
+  fill(null);openForm();
+  status("busy","<b>Poliçe okunuyor…</b>Google belgeyi okuyor, 10–30 saniye sürebilir.");
+  try{
+    const pdf=file.type==="application/pdf"||/\.pdf$/i.test(file.name);
+    const blob=pdf?file:await shrink(file);
+    const r=await run("oku",await toBase64(blob),pdf?"application/pdf":"image/jpeg",file.name||"police");
+    belge=r.belge;fill(r.alan);
+    $("raw").value=r.metin||"";$("rawBox").classList.remove("hide");
+    const miss=[["ad","sigortalı"],["bit","bitiş tarihi"],["no","poliçe no"],["tel","telefon"]].filter(([k])=>!r.alan[k]).map(x=>x[1]);
+    if(r.tekrar)status("warn",`<b>Bu poliçe no zaten tabloda var (${esc(r.tekrar)}).</b>Kaydedersen ikinci satır olarak eklenir.`);
+    else status(miss.length?"warn":"ok",`<b>Bilgiler dolduruldu, kontrol edip kaydet.</b>${miss.length?"Bulunamayan: "+esc(miss.join(", "))+". “Okunan metin” bölümünden bakabilirsin.":"Tüm ana alanlar bulundu."}`);
+  }catch(e){status("warn",`<b>Belge okunamadı.</b>${esc(e?.message||e)}. Bilgileri elle girebilirsin.`)}
+  busy=false;
+}
+document.querySelectorAll(".pick").forEach(i=>i.addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";scan(f)}));
+
+$("frm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const o={};for(const k of F)o[k]=$("f_"+k).value.trim();
+  if(!o.ad&&!o.no){toast("En azından sigortalı adını ya da poliçe no'yu yaz");return}
+  if(!o.bit){toast("Hatırlatma için bitiş tarihi gerekli");return}
+  $("save").disabled=true;
+  try{await run("kaydet",o,belge);closeForm();toast("Tabloya kaydedildi");load()}catch(err){toast("Kaydedilemedi: "+(err?.message||err))}
+  $("save").disabled=false;
+});
+
+function card(s){
+  const k=s.kalan,u=k<0?"old":k<=7?"red":"amb",p=phone(s.tel);
+  const [a,b]=k<0?[-k,"gün geçti"]:k===0?["Bugün","bitiyor"]:[k,"gün kaldı"];
+  const msg=`Merhaba ${s.ad}, ${trd(s.bit)} tarihinde sona erecek ${s.tur||""} poliçeniz${s.plaka?" ("+s.plaka+")":""} için yenileme teklifi hazırlamamı ister misiniz?`;
+  return `<div class="pc"><div class="pm"><b>${esc(s.ad||"İsimsiz")}</b><div class="pill p-${u}">${esc(a)}<small>${b}</small></div><span>${esc(["Bitiş "+trd(s.bit),s.plaka,s.sirket].filter(Boolean).join(" · "))}</span></div><div class="pa">${p?`<a class="btn" href="tel:+${p}">Ara</a><a class="btn" href="https://wa.me/${p}?text=${encodeURIComponent(msg)}" target="_blank">WhatsApp</a>`:""}<button class="btn" data-row="${s.row}" style="color:#1f7a45">Yenilendi</button></div></div>`;
+}
+async function load(){
+  try{const l=await run("liste");$("list").innerHTML=l.length?l.map(card).join(""):`<div class="empty">Önümüzdeki 30 günde biten poliçe yok.</div>`}
+  catch(e){$("list").innerHTML=`<div class="empty">Liste yüklenemedi: ${esc(e?.message||e)}</div>`}
+}
+$("list").addEventListener("click",async e=>{const b=e.target.closest("[data-row]");if(!b)return;b.disabled=true;try{await run("yenilendi",+b.dataset.row);toast("Yenilendi olarak işaretlendi");load()}catch(err){toast("İşaretlenemedi");b.disabled=false}});
+load();
+}
+</script>
+</body>
+</html>

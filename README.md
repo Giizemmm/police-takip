@@ -13,3 +13,7 @@ Kayıtlar yalnızca kullanılan telefonun tarayıcısında saklanır; düzenli o
 - `index.html`: uygulamanın kendisi (yayınlanan dosya)
 - `src/parser.js`, `src/app.js`: `index.html` içine gömülü kodun okunaklı kaynakları
 - `sw.js`, `manifest.webmanifest`, `icon-*`: ana ekrana eklenebilmesi ve internetsiz açılması için
+
+## Google E-Tablolar sürümü
+
+`google-sheets/` klasöründe, poliçeyi Google ile okuyup Google E-Tablolar'a kaydeden ve her sabah e-postayla hatırlatan sürüm var. Kurulum için: [google-sheets/KURULUM.md](google-sheets/KURULUM.md)
