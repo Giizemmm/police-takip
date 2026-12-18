@@ -14,12 +14,16 @@ function parse(raw){
   const fl=lines.map(fold),ft=fold(text);
   const out={ad:"",tc:"",tel:"",sirket:"",tur:"",no:"",plaka:"",prim:"",bas:"",bit:"",not:""};
   // label → value on the same line (after the label) or the next line
-  const after=(re,stopRe)=>{for(let i=0;i<lines.length;i++){const m=re.exec(fl[i]);if(!m)continue;let v=lines[i].slice(m.index+m[0].length).replace(/^[\s:;.\-–=]+/,"");if(stopRe){const s=stopRe.exec(fold(v));if(s)v=v.slice(0,s.index)}v=v.trim();if(v)return{v,i};const n=lines[i+1];if(n&&!/:/.test(n.slice(0,25)))return{v:n,i:i+1};}return null};
+  const after=(re,stopRe,ok,skip)=>{for(let i=0;i<lines.length;i++){const m=re.exec(fl[i]);if(!m||(skip&&skip.test(fl[i])))continue;let v=lines[i].slice(m.index+m[0].length).replace(/^[\s:;.\-–=]+/,"");if(stopRe){const s=stopRe.exec(fold(v));if(s)v=v.slice(0,s.index)}v=v.trim();if(v&&(!ok||ok(v)))return{v,i};if(v)continue;
+    const n=lines[i+1];if(n&&!/^:/.test(n)&&!/:/.test(n.slice(0,25))&&(!ok||ok(n)))return{v:n,i:i+1};
+    for(let j=i+1;j<Math.min(lines.length,i+(ok?16:6));j++){if(/^:/.test(lines[j])){const w=lines[j].replace(/^:\s*/,"").trim();if(w&&(!ok||ok(w)))return{v:w,i:j};if(!ok)break}}}return null};
   const STOP=/\s{2,}|\b(t\.?c\.?|tc kimlik|kimlik|vergi|v\.?k\.?n|tel|telefon|gsm|cep|adres|dogum|plaka|police|baslangic|bitis|e-?posta|uyruk|meslek|sigorta ettiren)\b/;
-  // name
-  for(const re of[/sigortali(nin)?\s*(adi\s*soyadi|ad\s*soyad|adi\s*\/\s*unvani|unvani|ad\s*\/\s*unvan|adi)\b/,/sigortali\s*:/,/(adi\s*soyadi|ad\s*soyad|ad\s*\/\s*unvan|unvani)\s*:/,/^sigortali\b(?!\s*(bilgi|ile|ya|nin|ya ait))/]){
-    const r=after(re,STOP);if(r){const v=r.v.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü .&\-]/g," ").replace(/\s+/g," ").trim();if(v.length>=4&&/[A-Za-zÇĞİÖŞÜçğıöşü]{2,}\s+[A-Za-zÇĞİÖŞÜçğıöşü]{2,}/.test(v)&&!/bilgi|sigorta ettiren/.test(fold(v))){out.ad=v.slice(0,70);break}}
-  }
+  // name: "SİGORTALI BİLGİLERİ", then "SİGORTA ETTİREN", then any name label (never insurer/agency lines)
+  const nameOk=v=>{const t=v.replace(/\s+/g," ").trim(),f=fold(t);return t.length>=4&&!/[\d*@]/.test(t)&&/[A-Za-zÇĞİÖŞÜçğıöşü]{2,}\s+[A-Za-zÇĞİÖŞÜçğıöşü.]{2,}/.test(t)&&!/(sigorta|acente|aracilik|bilgi|mah\b|cad\b|sok\b|\/)/.test(f)||/\b(ltd|a\.?s\.?|san|tic)\b/.test(f)&&!/sigorta|acente/.test(f)&&!/\d|\*/.test(t)};
+  const NL=/(adi\s*soyadi|ad\s*soyad|adi\s*\/\s*unvani|ad\s*\/\s*unvan|unvani)/;
+  const inSec=head=>{const i=fl.findIndex(l=>head.test(l));if(i<0)return null;for(let j=i+1;j<Math.min(lines.length,i+10);j++){const m=NL.exec(fl[j]);if(!m)continue;let v=lines[j].slice(m.index+m[0].length).replace(/^[\s:]+/,"").split(/\s{2,}/)[0].trim();if(v&&nameOk(v))return v;for(let k=j+1;k<Math.min(lines.length,j+16);k++){if(/^:/.test(lines[k])){const w=lines[k].replace(/^:\s*/,"").trim();if(nameOk(w))return w}}}return null};
+  out.ad=inSec(/^sigortali\s*(bilgi|:|$)/)||inSec(/sigorta ettiren\s*bilgi/)||"";
+  if(!out.ad){for(const re of[/sigortali(nin)?\s*(adi\s*soyadi|ad\s*soyad|adi\s*\/\s*unvani|unvani|ad\s*\/\s*unvan|adi)\b/,/sigortali\s*:/,NL,/^sigortali\b(?!\s*(bilgi|ile|ya|nin|yer))/]){const r=after(re,STOP,nameOk,/sirket|acente/);if(r){out.ad=r.v.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü .&\-]/g," ").replace(/\s+/g," ").trim().slice(0,70);break}}}
   // TC / VKN
   const nums=text.match(/\b\d{10,11}\b/g)||[];
   out.tc=nums.find(tcOk)||"";
@@ -29,7 +33,7 @@ function parse(raw){
   let best=null;for(let i=0;i<lines.length;i++){PRE.lastIndex=0;const m=PRE.exec(lines[i]);if(!m)continue;const ctx=fl[i]+" "+(fl[i-1]||"");const bad=/acente|sirket|cagri|musteri hiz|merkez|fax|faks/.test(ctx);const good=/sigortali|cep|gsm|tel/.test(ctx);const sc=(good?2:0)-(bad?3:0);if(!best||sc>best.sc)best={v:m[0],sc}}
   if(best&&best.sc>-3){let d=best.v.replace(/\D/g,"");d=d.slice(-10);out.tel="0"+d.slice(0,3)+" "+d.slice(3,6)+" "+d.slice(6,8)+" "+d.slice(8)}
   // policy number
-  {const r=after(/police\s*(no|numarasi|nr)\b\.?/);if(r){const m=/[A-Z0-9][A-Z0-9\-\/]{4,}/i.exec(r.v);if(m&&/\d/.test(m[0]))out.no=m[0]}}
+  {const r=after(/police\s*(no|numarasi|nr)\b\.?/,null,v=>/\d{5,}/.test(v));if(r){const m=/[A-Z0-9][A-Z0-9\-\/]{4,}/i.exec(r.v);if(m&&/\d/.test(m[0]))out.no=m[0]}}
   // plate
   {const PL=/\b(0[1-9]|[1-7]\d|8[01])\s?([A-ZÇĞİÖŞÜ]{1,3})\s?(\d{2,4})\b/;let m=null;const r=after(/plaka/);if(r)m=PL.exec(r.v.toUpperCase());if(!m)m=PL.exec(text.toUpperCase().replace(/\b(TL|TRY|NO|TC)\b/g," "));if(m&&(r||/kasko|trafik|mali sorumluluk|arac/.test(ft)))out.plaka=`${m[1]} ${m[2]} ${m[3]}`}
   // company
@@ -47,9 +51,9 @@ function parse(raw){
    if(bas)out.bas=ymd(bas);if(bit)out.bit=ymd(bit);
    if(!out.bit&&bas){const d=new Date(bas);d.setFullYear(d.getFullYear()+1);out.bit=ymd(d)}}
   // premium
-  {for(const re of[/odenecek\s*(toplam\s*)?(prim|tutar)/,/toplam\s*(brut\s*)?prim/,/brut\s*prim/,/net\s*prim/,/prim\s*tutari/,/\bprim\b/]){const r=after(re);if(!r)continue;const m=/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{1,2}|\d{2,7}(?:\.\d{1,2})?)/.exec(r.v);if(m){let s=m[1];if(/,\d{1,2}$/.test(s)||/\.\d{3}/.test(s))s=s.replace(/\./g,"").replace(",",".");const n=parseFloat(s);if(n>0){out.prim=String(n);break}}}}
+  {for(const re of[/odenecek\s*(toplam\s*)?(prim|tutar)/,/(police|brut|toplam)\s*primi\b/,/toplam\s*(brut\s*)?prim/,/brut\s*prim/,/net\s*prim/,/prim\s*tutari/,/\bprim\b/]){const r=after(re,null,v=>/\d,\d{2}\b|\d\.\d{2}\b|\bTL\b/.test(v)&&!/\d{4}\s*-\s*\d{4}/.test(v));if(!r)continue;const m=/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+,\d{1,2}|\d{2,7}(?:\.\d{1,2})?)/.exec(r.v);if(m){let s=m[1];if(/,\d{1,2}$/.test(s)||/\.\d{3}/.test(s))s=s.replace(/\./g,"").replace(",",".");const n=parseFloat(s);if(n>0){out.prim=String(n);break}}}}
   // note: vehicle
-  {const mk=after(/\bmarka\b/,/\s{2,}|\bmodel\b|\btip\b|\byil\b/),md=after(/\bmodel(\s*yili)?\b/,/\s{2,}|\bmarka\b|\bplaka\b/);const p=[mk?.v,md?.v].filter(Boolean).map(s=>s.slice(0,30));if(p.length)out.not=p.join(" · ")}
+  {const mk=after(/\bmarka\b/,/\s{2,}|\bmodel\b|\btip\b|\byil\b/),md=after(/\bmodel(\s*yili)?\b/,/\s{2,}|\bmarka\b|\bplaka\b/);const p=[mk?.v,md?.v].filter(Boolean).map(s=>s.slice(0,30));if(p.length)out.not=p.join(" · ");if(/DASK|Konut|İşyeri/.test(out.tur)){const il=after(/il\s*\/\s*ilce(\s*\/\s*bucak-?\s*koy)?/,/\s{2,}/,v=>/[a-zçğıöşü]{3,}/i.test(v)),ad=after(/^(riziko\s*)?adres(i)?\s*(:|$)/,/\s{2,}/,v=>/[a-zçğıöşü]{3,}/i.test(v));const q=[ad?.v,il?.v].filter(v=>v&&!/\*/.test(v));if(q.length)out.not=q.join(", ").slice(0,120)}}
   return out;
 }
 return{parse,fold,TURLER};
