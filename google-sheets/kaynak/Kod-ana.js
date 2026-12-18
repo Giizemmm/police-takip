@@ -1,0 +1,146 @@
+/**
+ * Poliçe takip – Google E-Tablolar sürümü
+ * Poliçenin fotoğrafı ya da PDF'i Google Drive ile okunur, bilgiler "Poliçeler"
+ * sayfasına yazılır. Uygulama şifreyle açılır, Google girişi gerekmez.
+ */
+// ▼▼▼ UYGULAMA ŞİFRESİ: bunu kendine göre değiştir (telefonda bir kez sorulur) ▼▼▼
+const SIFRE = '1234';
+// ▲▲▲
+
+const SAYFA = 'Poliçeler';
+const KLASOR = 'Poliçe belgeleri';
+const BASLIK = ['Sigortalı','TC / Vergi no','Telefon','Şirket','Poliçe türü','Poliçe no','Plaka','Prim (TL)','Başlangıç','Bitiş','Kalan gün','Durum','Yenilendi','Not','Belge','Eklenme'];
+const ALAN = ['ad','tc','tel','sirket','tur','no','plaka','prim','bas','bit']; // A..J sütunları
+
+/* ---------- menü ve kurulum ---------- */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Poliçe takip')
+    .addItem('Kurulum (bir kez çalıştır)', 'kurulum')
+    .addToUi();
+}
+
+function kurulum() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(SAYFA);
+  if (!sh) {
+    sh = ss.getSheets().length === 1 && ss.getSheets()[0].getLastRow() === 0 ? ss.getSheets()[0].setName(SAYFA) : ss.insertSheet(SAYFA);
+  }
+  sh.getRange(1, 1, 1, BASLIK.length).setValues([BASLIK])
+    .setFontWeight('bold').setBackground('#0d3b85').setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+  // Kalan gün ve Durum her satır için otomatik hesaplanır
+  sh.getRange('K1').setFormula('={"Kalan gün";ARRAYFORMULA(IF(J2:J="","",J2:J-TODAY()))}');
+  sh.getRange('L1').setFormula('={"Durum";ARRAYFORMULA(IF(A2:A="","",IF(M2:M=TRUE,"Yenilendi",IF(J2:J="","",IF(J2:J<TODAY(),"Süresi geçti",IF(J2:J-TODAY()<=30,"Yaklaşıyor","Aktif"))))))}');
+  sh.getRange('I2:J').setNumberFormat('dd.mm.yyyy');
+  sh.getRange('P2:P').setNumberFormat('dd.mm.yyyy hh:mm');
+  sh.getRange('H2:H').setNumberFormat('#,##0.00');
+  sh.getRange('K2:K').setNumberFormat('0');
+  sh.getRange('M2:M1000').insertCheckboxes();
+  [26,14,15,16,14,16,12,12,12,12,10,13,10,30,12,15].forEach((w, i) => sh.setColumnWidth(i + 1, w * 8));
+  // renkler: 7 gün kırmızı, 30 gün turuncu, süresi geçen gri
+  const r = sh.getRange('A2:P1000');
+  sh.setConditionalFormatRules([
+    SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=$M2=TRUE').setFontColor('#9aa6b8').setRanges([r]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($J2<>"",$J2<TODAY())').setBackground('#eceff3').setRanges([r]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($J2<>"",$J2-TODAY()<=7)').setBackground('#fdebea').setRanges([r]).build(),
+    SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($J2<>"",$J2-TODAY()<=30)').setBackground('#fff1e4').setRanges([r]).build()
+  ]);
+  klasor_();
+  // önceki sürümden kalan e-posta hatırlatmalarını kaldır
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  try { SpreadsheetApp.getUi().alert('Kurulum tamam. Şimdi Dağıt > Yeni dağıtım > Web uygulaması ile uygulamayı oluştur (Erişimi olanlar: Herkes).'); } catch (e) {}
+}
+
+function klasor_() {
+  const it = DriveApp.getFoldersByName(KLASOR);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(KLASOR);
+}
+function sayfa_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SAYFA);
+  if (!sh) throw new Error('Önce menüden "Kurulum" çalıştırılmalı.');
+  return sh;
+}
+
+/* ---------- web uygulaması ---------- */
+function sifre_(pin) {
+  const c = CacheService.getScriptCache();
+  const n = +(c.get('hatali') || 0);
+  if (n >= 10) throw new Error('Çok fazla yanlış şifre denendi, 10 dakika sonra tekrar dene.');
+  if (String(pin || '') !== String(SIFRE)) { c.put('hatali', String(n + 1), 600); throw new Error('SIFRE'); }
+}
+
+function doGet() {
+  return HtmlService.createHtmlOutput(SAYFA_HTML)
+    .setTitle('Poliçe takip')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Belgeyi Drive'a kaydeder, Google ile okur, alanları çıkarır. */
+function oku(pin, base64, mime, ad) {
+  sifre_(pin);
+  const blob = Utilities.newBlob(Utilities.base64Decode(base64), mime, ad || 'police');
+  const dosya = klasor_().createFile(blob);
+  const metin = ocr_(blob, ad);
+  const f = PARSER.parse(metin);
+  const tekrar = f.no ? satirlar_().find(s => s.no && String(s.no) === f.no) : null;
+  return { alan: f, metin: metin, belge: dosya.getUrl(), tekrar: tekrar ? tekrar.ad : '' };
+}
+
+function ocr_(blob, ad) {
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v2/files?uploadType=media&convert=true&ocr=true&ocrLanguage=tr', {
+    method: 'post', contentType: blob.getContentType(), payload: blob.getBytes(),
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true
+  });
+  if (res.getResponseCode() >= 300) throw new Error('Google belgeyi okuyamadı (' + res.getResponseCode() + ')');
+  const id = JSON.parse(res.getContentText()).id;
+  try {
+    return DocumentApp.openById(id).getBody().getText();
+  } finally {
+    DriveApp.getFileById(id).setTrashed(true);
+  }
+}
+
+/** Formdaki (düzeltilmiş) bilgileri tabloya yeni satır olarak yazar. */
+function kaydet(pin, f, belge) {
+  sifre_(pin);
+  const sh = sayfa_();
+  const a = sh.getRange('A:A').getValues();
+  let row = a.length;
+  while (row > 1 && a[row - 1][0] === '') row--;
+  row++;
+  const tarih = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : ''; };
+  const prim = parseFloat(String(f.prim || '').replace(',', '.'));
+  sh.getRange(row, 1, 1, 10).setValues([[f.ad || '', f.tc ? "'" + f.tc : '', f.tel || '', f.sirket || '', f.tur || '', f.no ? "'" + f.no : '', (f.plaka || '').toUpperCase(), isNaN(prim) ? '' : prim, tarih(f.bas), tarih(f.bit)]]);
+  sh.getRange(row, 13).insertCheckboxes().setValue(false);
+  sh.getRange(row, 14, 1, 3).setValues([[f.not || '', belge ? '=HYPERLINK("' + belge + '","Belgeyi aç")' : '', new Date()]]);
+  return row;
+}
+
+function satirlar_() {
+  const sh = sayfa_();
+  const n = sh.getLastRow();
+  if (n < 2) return [];
+  const bugun = new Date(); bugun.setHours(0, 0, 0, 0);
+  return sh.getRange(2, 1, n - 1, 16).getValues().map((r, i) => {
+    const bit = r[9] instanceof Date ? r[9] : null;
+    return {
+      row: i + 2, ad: r[0], tc: String(r[1]), tel: String(r[2]), sirket: r[3], tur: r[4], no: String(r[5]), plaka: r[6],
+      bit: bit ? Utilities.formatDate(bit, Session.getScriptTimeZone(), 'yyyy-MM-dd') : '',
+      kalan: bit ? Math.round((new Date(bit.getFullYear(), bit.getMonth(), bit.getDate()) - bugun) / 864e5) : null,
+      ren: r[12] === true
+    };
+  }).filter(s => s.ad || s.no);
+}
+
+/** Uygulamadaki "Yaklaşanlar" listesi. */
+function liste(pin) {
+  sifre_(pin);
+  return satirlar_().filter(s => !s.ren && s.kalan !== null && s.kalan <= 30 && s.kalan >= -60)
+    .sort((a, b) => a.kalan - b.kalan);
+}
+
+function yenilendi(pin, row) {
+  sifre_(pin);
+  sayfa_().getRange(row, 13).setValue(true);
+  return true;
+}

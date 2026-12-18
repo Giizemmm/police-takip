@@ -56,7 +56,14 @@ h3{margin:22px 0 10px;font-size:18px}
 </head>
 <body>
 <header><h1>Poliçe takip</h1><p>Bilgiler Google E-Tablolar'a kaydedilir</p></header>
-<main>
+<form class="box hide" id="pinBox" style="max-width:420px;margin:24px auto">
+  <h2 style="margin:0 0 6px;font-size:20px">Şifreyi gir</h2>
+  <p style="margin:0 0 12px;color:var(--mute);font-size:14px">Bu telefonda bir kez sorulur.</p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" aria-label="Şifre">
+  <p id="pinErr" style="color:var(--red);font-size:14px;margin:8px 0 0"></p>
+  <button class="btn or" style="width:100%;margin-top:12px">Giriş</button>
+</form>
+<main id="app" class="hide">
   <div class="add">
     <h2>Yeni poliçe ekle</h2>
     <p>Fotoğrafını çek ya da PDF poliçeyi seç; bilgiler otomatik dolsun.</p>
@@ -99,7 +106,14 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 $("f_tur").innerHTML=TURLER.map(t=>`<option>${t}</option>`).join("");
 let belge="",busy=false;
 let tt;const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(tt);tt=setTimeout(()=>t.style.display="none",4000)};
-const run=(fn,...a)=>new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...a));
+const KEY="police-pin";
+let PIN="";try{PIN=localStorage.getItem(KEY)||""}catch(e){}
+const raw=(fn,...a)=>new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...a));
+async function run(fn,...a){try{return await raw(fn,PIN,...a)}catch(e){if(/SIFRE/.test(e?.message||e)){askPin("Şifre yanlış.");throw new Error("Şifre gerekli")}throw e}}
+function askPin(msg){try{localStorage.removeItem(KEY)}catch(e){}PIN="";$("app").classList.add("hide");$("pinBox").classList.remove("hide");$("pinErr").textContent=msg||"";$("pin").value="";$("pin").focus()}
+$("pinBox").addEventListener("submit",async e=>{e.preventDefault();PIN=$("pin").value.trim();if(!PIN)return;
+  try{const l=await raw("liste",PIN);try{localStorage.setItem(KEY,PIN)}catch(e){}$("pinBox").classList.add("hide");$("app").classList.remove("hide");show(l)}
+  catch(err){$("pinErr").textContent=/SIFRE/.test(err?.message||err)?"Şifre yanlış.":String(err?.message||err)}});
 const phone=t=>{let d=String(t||"").replace(/\D/g,"");if(!d)return"";if(d.startsWith("0"))d="90"+d.slice(1);else if(d.length===10)d="90"+d;return d};
 const trd=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||"");return m?`${m[3]}.${m[2]}.${m[1]}`:""};
 
@@ -147,12 +161,13 @@ function card(s){
   const msg=`Merhaba ${s.ad}, ${trd(s.bit)} tarihinde sona erecek ${s.tur||""} poliçeniz${s.plaka?" ("+s.plaka+")":""} için yenileme teklifi hazırlamamı ister misiniz?`;
   return `<div class="pc"><div class="pm"><b>${esc(s.ad||"İsimsiz")}</b><div class="pill p-${u}">${esc(a)}<small>${b}</small></div><span>${esc(["Bitiş "+trd(s.bit),s.plaka,s.sirket].filter(Boolean).join(" · "))}</span></div><div class="pa">${p?`<a class="btn" href="tel:+${p}">Ara</a><a class="btn" href="https://wa.me/${p}?text=${encodeURIComponent(msg)}" target="_blank">WhatsApp</a>`:""}<button class="btn" data-row="${s.row}" style="color:#1f7a45">Yenilendi</button></div></div>`;
 }
+function show(l){$("list").innerHTML=l.length?l.map(card).join(""):`<div class="empty">Önümüzdeki 30 günde biten poliçe yok.</div>`}
 async function load(){
-  try{const l=await run("liste");$("list").innerHTML=l.length?l.map(card).join(""):`<div class="empty">Önümüzdeki 30 günde biten poliçe yok.</div>`}
+  try{show(await run("liste"))}
   catch(e){$("list").innerHTML=`<div class="empty">Liste yüklenemedi: ${esc(e?.message||e)}</div>`}
 }
 $("list").addEventListener("click",async e=>{const b=e.target.closest("[data-row]");if(!b)return;b.disabled=true;try{await run("yenilendi",+b.dataset.row);toast("Yenilendi olarak işaretlendi");load()}catch(err){toast("İşaretlenemedi");b.disabled=false}});
-load();
+if(PIN){$("app").classList.remove("hide");load()}else askPin();
 }
 </script>
 </body>
