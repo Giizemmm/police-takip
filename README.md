@@ -16,4 +16,4 @@ Kayıtlar yalnızca kullanılan telefonun tarayıcısında saklanır; düzenli o
 
 ## Google E-Tablolar sürümü
 
-`google-sheets/` klasöründe, poliçeyi Google ile okuyup Google E-Tablolar'a kaydeden ve her sabah e-postayla hatırlatan sürüm var. Kurulum için: [google-sheets/KURULUM.md](google-sheets/KURULUM.md)
+`google-sheets/` klasöründe Google E-Tablolar sürümü var. Kurulum: [google-sheets/KURULUM.md](google-sheets/KURULUM.md)
