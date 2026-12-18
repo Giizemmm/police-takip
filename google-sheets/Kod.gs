@@ -12,19 +12,37 @@ const KLASOR = 'Poliçe belgeleri';
 const BASLIK = ['Sigortalı','TC / Vergi no','Telefon','Şirket','Poliçe türü','Poliçe no','Plaka','Prim (TL)','Başlangıç','Bitiş','Kalan gün','Durum','Yenilendi','Not','Belge','Eklenme'];
 const ALAN = ['ad','tc','tel','sirket','tur','no','plaka','prim','bas','bit']; // A..J sütunları
 
-/* ---------- menü ve kurulum ---------- */
+/* ---------- tablo: ilk kullanımda kendiliğinden hazırlanır ---------- */
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Poliçe takip')
-    .addItem('Kurulum (bir kez çalıştır)', 'kurulum')
+    .addItem('Tabloyu hazırla', 'kurulum')
     .addToUi();
 }
 
+/** İsteğe bağlı: elle çalıştırılırsa tabloyu hemen hazırlar. */
 function kurulum() {
-  const ss = SpreadsheetApp.getActive();
+  sayfa_();
+  try { SpreadsheetApp.getUi().alert('Tablo hazır.'); } catch (e) {}
+}
+
+/** Kodun bağlı olduğu tablo; kod tek başına eklendiyse "Poliçe takip" adlı yeni bir tablo açar. */
+function ss_() {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('TABLO');
+  if (id) { try { return SpreadsheetApp.openById(id); } catch (e) {} }
+  let ss = null;
+  try { ss = SpreadsheetApp.getActive(); } catch (e) {}
+  if (!ss) ss = SpreadsheetApp.create('Poliçe takip');
+  p.setProperty('TABLO', ss.getId());
+  return ss;
+}
+
+function sayfa_() {
+  const ss = ss_();
   let sh = ss.getSheetByName(SAYFA);
-  if (!sh) {
-    sh = ss.getSheets().length === 1 && ss.getSheets()[0].getLastRow() === 0 ? ss.getSheets()[0].setName(SAYFA) : ss.insertSheet(SAYFA);
-  }
+  if (sh) return sh;
+  const ilk = ss.getSheets()[0];
+  sh = ss.getSheets().length === 1 && ilk.getLastRow() === 0 ? ilk.setName(SAYFA) : ss.insertSheet(SAYFA);
   sh.getRange(1, 1, 1, BASLIK.length).setValues([BASLIK])
     .setFontWeight('bold').setBackground('#0d3b85').setFontColor('#ffffff');
   sh.setFrozenRows(1);
@@ -45,20 +63,14 @@ function kurulum() {
     SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($J2<>"",$J2-TODAY()<=7)').setBackground('#fdebea').setRanges([r]).build(),
     SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($J2<>"",$J2-TODAY()<=30)').setBackground('#fff1e4').setRanges([r]).build()
   ]);
-  klasor_();
   // önceki sürümden kalan e-posta hatırlatmalarını kaldır
-  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
-  try { SpreadsheetApp.getUi().alert('Kurulum tamam. Şimdi Dağıt > Yeni dağıtım > Web uygulaması ile uygulamayı oluştur (Erişimi olanlar: Herkes).'); } catch (e) {}
+  try { ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t)); } catch (e) {}
+  return sh;
 }
 
 function klasor_() {
   const it = DriveApp.getFoldersByName(KLASOR);
   return it.hasNext() ? it.next() : DriveApp.createFolder(KLASOR);
-}
-function sayfa_() {
-  const sh = SpreadsheetApp.getActive().getSheetByName(SAYFA);
-  if (!sh) throw new Error('Önce menüden "Kurulum" çalıştırılmalı.');
-  return sh;
 }
 
 /* ---------- web uygulaması ---------- */
