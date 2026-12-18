@@ -52,10 +52,22 @@ h3{margin:22px 0 10px;font-size:18px}
 .empty{color:var(--mute);text-align:center;padding:18px;border:1px dashed var(--line);border-radius:14px}
 .hide{display:none!important}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;display:none;max-width:92vw}
+.hin{max-width:720px;margin:auto;display:flex;align-items:center;gap:12px}.hin>div{margin-right:auto}
+.hb{background:rgba(255,255,255,.14);color:#fff;min-height:44px;white-space:nowrap;flex:none}
+.tabs{display:flex;gap:6px;margin:22px 0 12px;border-bottom:1px solid var(--line)}
+.tab{background:none;border:0;border-bottom:3px solid transparent;min-height:48px;padding:0 10px;font-weight:600;color:var(--mute);cursor:pointer}
+.tab span{background:var(--soft);color:var(--blue);border-radius:99px;padding:1px 8px;font-size:13px}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--or)}
+button.pm{width:100%;background:none;border:0;text-align:start;cursor:pointer;color:inherit;font:inherit}
+.p-ok{background:var(--soft);color:#1f7a45}
+.del{background:none;color:var(--red);margin-right:auto;padding:0 8px}
+.ren{flex-direction:row!important;align-items:center;gap:10px!important;color:var(--ink)!important;font-size:15px!important}
+.ren input{width:22px;height:22px;min-height:0}
+.st a{color:var(--blue);font-weight:600}
 </style>
 </head>
 <body>
-<header><h1>Poliçe takip</h1><p>Bilgiler Google E-Tablolar'a kaydedilir</p></header>
+<header><div class="hin"><div><h1>Poliçe takip</h1><p>Bilgiler Google E-Tablolar'a kaydedilir</p></div><button class="btn hb hide" id="xls" type="button">Excel'e aktar</button></div></header>
 <form class="box hide" id="pinBox" style="max-width:420px;margin:24px auto">
   <h2 style="margin:0 0 6px;font-size:20px">Şifreyi gir</h2>
   <p style="margin:0 0 12px;color:var(--mute);font-size:14px">Bu telefonda bir kez sorulur.</p>
@@ -75,6 +87,7 @@ h3{margin:22px 0 10px;font-size:18px}
   </div>
 
   <form class="box hide" id="frm">
+    <h2 id="fTitle" style="margin:0 0 12px;font-size:20px">Yeni poliçe</h2>
     <div class="st" id="st"></div>
     <div class="grid">
       <label class="full">Sigortalı ad soyad / unvan<input id="f_ad"></label>
@@ -88,12 +101,17 @@ h3{margin:22px 0 10px;font-size:18px}
       <label>Başlangıç<input id="f_bas" type="date"></label>
       <label>Bitiş<input id="f_bit" type="date"></label>
       <label class="full">Not<textarea id="f_not"></textarea></label>
+      <label class="full ren"><input type="checkbox" id="f_ren"> Yenilendi, hatırlatma listesinden çıkar</label>
     </div>
     <details id="rawBox" class="hide"><summary>Okunan metin</summary><textarea id="raw" readonly></textarea></details>
-    <div class="acts"><button type="button" class="btn line" id="cancel">Vazgeç</button><button class="btn or" id="save">Tabloya kaydet</button></div>
+    <div class="acts"><button type="button" class="btn del hide" id="del">Sil</button><button type="button" class="btn line" id="cancel">Vazgeç</button><button class="btn or" id="save">Kaydet</button></div>
   </form>
 
-  <h3>Yaklaşan yenilemeler</h3>
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab" id="t-yakin" aria-selected="true">Yaklaşanlar <span id="c-yakin">0</span></button>
+    <button type="button" class="tab" id="t-tum" aria-selected="false">Tüm poliçeler <span id="c-tum">0</span></button>
+  </div>
+  <input id="q" class="hide" type="search" placeholder="İsim, plaka, poliçe no, şirket, telefon ara" aria-label="Ara" style="margin-bottom:12px">
   <div id="list"><div class="empty">Yükleniyor…</div></div>
 </main>
 <div id="toast"></div>
@@ -104,24 +122,29 @@ const F=["ad","tc","tel","sirket","tur","no","plaka","prim","bas","bit","not"];
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 $("f_tur").innerHTML=TURLER.map(t=>`<option>${t}</option>`).join("");
-let belge="",busy=false;
+let belge="",busy=false,editRow=null,rows=[],tab="yakin";
 let tt;const toast=m=>{const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(tt);tt=setTimeout(()=>t.style.display="none",4000)};
+
+/* şifre */
 const KEY="police-pin";
 let PIN="";try{PIN=localStorage.getItem(KEY)||""}catch(e){}
 const raw=(fn,...a)=>new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...a));
 async function run(fn,...a){try{return await raw(fn,PIN,...a)}catch(e){if(/SIFRE/.test(e?.message||e)){askPin("Şifre yanlış.");throw new Error("Şifre gerekli")}throw e}}
-function askPin(msg){try{localStorage.removeItem(KEY)}catch(e){}PIN="";$("app").classList.add("hide");$("pinBox").classList.remove("hide");$("pinErr").textContent=msg||"";$("pin").value="";$("pin").focus()}
+function askPin(msg){try{localStorage.removeItem(KEY)}catch(e){}PIN="";$("app").classList.add("hide");$("xls").classList.add("hide");$("pinBox").classList.remove("hide");$("pinErr").textContent=msg||"";$("pin").value="";$("pin").focus()}
+function openApp(){$("pinBox").classList.add("hide");$("app").classList.remove("hide");$("xls").classList.remove("hide")}
 $("pinBox").addEventListener("submit",async e=>{e.preventDefault();PIN=$("pin").value.trim();if(!PIN)return;
-  try{const l=await raw("liste",PIN);try{localStorage.setItem(KEY,PIN)}catch(e){}$("pinBox").classList.add("hide");$("app").classList.remove("hide");show(l)}
+  try{const l=await raw("liste",PIN);try{localStorage.setItem(KEY,PIN)}catch(e){}openApp();rows=l;render()}
   catch(err){$("pinErr").textContent=/SIFRE/.test(err?.message||err)?"Şifre yanlış.":String(err?.message||err)}});
-const phone=t=>{let d=String(t||"").replace(/\D/g,"");if(!d)return"";if(d.startsWith("0"))d="90"+d.slice(1);else if(d.length===10)d="90"+d;return d};
+
+const phone=t=>{let d=String(t||"").replace(/\D/g,"");if(d.length<10)return"";if(d.startsWith("0"))d="90"+d.slice(1);else if(d.length===10)d="90"+d;return d};
 const trd=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||"");return m?`${m[3]}.${m[2]}.${m[1]}`:""};
 
-function status(kind,html){const s=$("st");s.className="st"+(kind==="warn"?" warn":"");s.innerHTML=(kind==="busy"?'<span class="spin"></span>':"")+`<span>${html}</span>`}
-function fill(o){for(const k of F)$("f_"+k).value=o?.[k]??(k==="tur"?"Trafik":"")}
-function openForm(){$("frm").classList.remove("hide");$("frm").scrollIntoView({behavior:"smooth"})}
-function closeForm(){$("frm").classList.add("hide");belge="";$("rawBox").classList.add("hide")}
-$("manual").onclick=()=>{belge="";fill(null);status("ok","<b>Bilgileri yaz ve kaydet.</b>");openForm()};
+/* form */
+function status(kind,html){const s=$("st");if(!kind){s.classList.add("hide");return}s.className="st"+(kind==="warn"?" warn":"");s.innerHTML=(kind==="busy"?'<span class="spin"></span>':"")+`<span>${html}</span>`}
+function fill(o){for(const k of F)$("f_"+k).value=o?.[k]??(k==="tur"?"Trafik":"");$("f_ren").checked=!!o?.ren}
+function openForm(title,row){editRow=row||null;$("fTitle").textContent=title;$("del").classList.toggle("hide",!editRow);$("frm").classList.remove("hide");$("frm").scrollIntoView({behavior:"smooth"})}
+function closeForm(){$("frm").classList.add("hide");belge="";editRow=null;$("rawBox").classList.add("hide")}
+$("manual").onclick=()=>{belge="";fill(null);status(null);$("rawBox").classList.add("hide");openForm("Yeni poliçe")};
 $("cancel").onclick=closeForm;
 
 function toBase64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(blob)})}
@@ -129,7 +152,7 @@ function shrink(file){return new Promise(res=>{const u=URL.createObjectURL(file)
 
 async function scan(file){
   if(!file||busy)return;busy=true;
-  fill(null);openForm();
+  fill(null);$("rawBox").classList.add("hide");openForm("Yeni poliçe");
   status("busy","<b>Poliçe okunuyor…</b>Google belgeyi okuyor, 10–30 saniye sürebilir.");
   try{
     const pdf=file.type==="application/pdf"||/\.pdf$/i.test(file.name);
@@ -139,7 +162,7 @@ async function scan(file){
     $("raw").value=r.metin||"";$("rawBox").classList.remove("hide");
     const miss=[["ad","sigortalı"],["bit","bitiş tarihi"],["no","poliçe no"],["tel","telefon"]].filter(([k])=>!r.alan[k]).map(x=>x[1]);
     if(r.tekrar)status("warn",`<b>Bu poliçe no zaten tabloda var (${esc(r.tekrar)}).</b>Kaydedersen ikinci satır olarak eklenir.`);
-    else status(miss.length?"warn":"ok",`<b>Bilgiler dolduruldu, kontrol edip kaydet.</b>${miss.length?"Bulunamayan: "+esc(miss.join(", "))+". “Okunan metin” bölümünden bakabilirsin.":"Tüm ana alanlar bulundu."}`);
+    else status(miss.length?"warn":"ok",`<b>Bilgiler dolduruldu, kontrol edip kaydet.</b>${miss.length?"Bulunamayan: "+esc(miss.join(", "))+". Poliçede yıldızlı yazılan bilgiler okunamaz, elle gir.":"Tüm ana alanlar bulundu."}`);
   }catch(e){status("warn",`<b>Belge okunamadı.</b>${esc(e?.message||e)}. Bilgileri elle girebilirsin.`)}
   busy=false;
 }
@@ -147,27 +170,60 @@ document.querySelectorAll(".pick").forEach(i=>i.addEventListener("change",e=>{co
 
 $("frm").addEventListener("submit",async e=>{
   e.preventDefault();
-  const o={};for(const k of F)o[k]=$("f_"+k).value.trim();
+  const o={};for(const k of F)o[k]=$("f_"+k).value.trim();o.ren=$("f_ren").checked;
   if(!o.ad&&!o.no){toast("En azından sigortalı adını ya da poliçe no'yu yaz");return}
   if(!o.bit){toast("Hatırlatma için bitiş tarihi gerekli");return}
   $("save").disabled=true;
-  try{await run("kaydet",o,belge);closeForm();toast("Tabloya kaydedildi");load()}catch(err){toast("Kaydedilemedi: "+(err?.message||err))}
+  try{await run("kaydet",o,belge,editRow);toast(editRow?"Değişiklikler kaydedildi":"Tabloya kaydedildi");closeForm();load()}catch(err){toast("Kaydedilemedi: "+(err?.message||err))}
   $("save").disabled=false;
 });
+$("del").onclick=async()=>{
+  const b=$("del");if(b.dataset.sure!=="1"){b.dataset.sure="1";b.textContent="Emin misin? Tekrar bas";setTimeout(()=>{b.dataset.sure="";b.textContent="Sil"},4000);return}
+  b.dataset.sure="";b.textContent="Sil";
+  try{await run("sil",editRow);toast("Poliçe silindi");closeForm();load()}catch(err){toast("Silinemedi: "+(err?.message||err))}
+};
 
+/* liste */
 function card(s){
-  const k=s.kalan,u=k<0?"old":k<=7?"red":"amb",p=phone(s.tel);
-  const [a,b]=k<0?[-k,"gün geçti"]:k===0?["Bugün","bitiyor"]:[k,"gün kaldı"];
+  const k=s.kalan,u=s.ren||k==null||k<0?"old":k<=7?"red":k<=30?"amb":"ok",p=phone(s.tel);
+  const [a,b]=s.ren?["✓","yenilendi"]:k==null?["?","tarih yok"]:k<0?[-k,"gün geçti"]:k===0?["Bugün","bitiyor"]:[k,"gün kaldı"];
   const msg=`Merhaba ${s.ad}, ${trd(s.bit)} tarihinde sona erecek ${s.tur||""} poliçeniz${s.plaka?" ("+s.plaka+")":""} için yenileme teklifi hazırlamamı ister misiniz?`;
-  return `<div class="pc"><div class="pm"><b>${esc(s.ad||"İsimsiz")}</b><div class="pill p-${u}">${esc(a)}<small>${b}</small></div><span>${esc(["Bitiş "+trd(s.bit),s.plaka,s.sirket].filter(Boolean).join(" · "))}</span></div><div class="pa">${p?`<a class="btn" href="tel:+${p}">Ara</a><a class="btn" href="https://wa.me/${p}?text=${encodeURIComponent(msg)}" target="_blank">WhatsApp</a>`:""}<button class="btn" data-row="${s.row}" style="color:#1f7a45">Yenilendi</button></div></div>`;
+  const acts=(p?`<a class="btn" href="tel:+${p}">Ara</a><a class="btn" href="https://wa.me/${p}?text=${encodeURIComponent(msg)}" target="_blank">WhatsApp</a>`:"")+(s.ren?"":`<button type="button" class="btn" data-ren="${s.row}" style="color:#1f7a45">Yenilendi</button>`);
+  return `<div class="pc"><button type="button" class="pm" data-row="${s.row}"><b>${esc(s.ad||"İsimsiz")}</b><div class="pill p-${u}">${esc(a)}<small>${b}</small></div><span>${esc([s.bit?"Bitiş "+trd(s.bit):"",s.tur,s.plaka,s.sirket].filter(Boolean).join(" · "))}</span></button>${acts?`<div class="pa">${acts}</div>`:""}</div>`;
 }
-function show(l){$("list").innerHTML=l.length?l.map(card).join(""):`<div class="empty">Önümüzdeki 30 günde biten poliçe yok.</div>`}
+function render(){
+  const yakin=rows.filter(s=>!s.ren&&s.kalan!=null&&s.kalan<=30&&s.kalan>=-60).sort((a,b)=>a.kalan-b.kalan);
+  $("c-yakin").textContent=yakin.length;$("c-tum").textContent=rows.length;
+  $("t-yakin").setAttribute("aria-selected",tab==="yakin");$("t-tum").setAttribute("aria-selected",tab==="tum");
+  $("q").classList.toggle("hide",tab!=="tum");
+  let l=yakin;
+  if(tab==="tum"){const q=$("q").value.trim().toLocaleLowerCase("tr");l=rows.filter(s=>!q||F.some(k=>String(s[k]||"").toLocaleLowerCase("tr").includes(q)))}
+  $("list").innerHTML=l.length?l.map(card).join(""):`<div class="empty">${tab==="yakin"?"Önümüzdeki 30 günde biten poliçe yok. Tüm poliçeleri görmek için “Tüm poliçeler”e bas.":rows.length?"Bu aramaya uyan poliçe yok.":"Henüz poliçe yok."}</div>`;
+}
 async function load(){
-  try{show(await run("liste"))}
+  try{rows=await run("liste");render()}
   catch(e){$("list").innerHTML=`<div class="empty">Liste yüklenemedi: ${esc(e?.message||e)}</div>`}
 }
-$("list").addEventListener("click",async e=>{const b=e.target.closest("[data-row]");if(!b)return;b.disabled=true;try{await run("yenilendi",+b.dataset.row);toast("Yenilendi olarak işaretlendi");load()}catch(err){toast("İşaretlenemedi");b.disabled=false}});
-if(PIN){$("app").classList.remove("hide");load()}else askPin();
+$("t-yakin").onclick=()=>{tab="yakin";render()};
+$("t-tum").onclick=()=>{tab="tum";render()};
+$("q").oninput=render;
+$("list").addEventListener("click",async e=>{
+  const r=e.target.closest("[data-ren]");
+  if(r){r.disabled=true;try{await run("yenilendi",+r.dataset.ren);toast("Yenilendi olarak işaretlendi");load()}catch(err){toast("İşaretlenemedi");r.disabled=false}return}
+  const c=e.target.closest(".pm[data-row]");
+  if(c){const s=rows.find(x=>x.row===+c.dataset.row);if(!s)return;belge="";fill(s);status(null);$("rawBox").classList.add("hide");openForm(s.ad||"Poliçe",s.row)}
+});
+
+/* Excel */
+$("xls").onclick=async()=>{
+  const b=$("xls");b.disabled=true;b.textContent="Hazırlanıyor…";
+  try{const url=await run("excel");const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove();
+    $("list").insertAdjacentHTML("beforebegin",`<div class="st" id="xlsNote"><span><b>Excel dosyası hazır.</b>İnmediyse <a href="${esc(url)}" target="_blank" rel="noopener">buraya bas</a>.</span></div>`);setTimeout(()=>$("xlsNote")?.remove(),20000)}
+  catch(err){toast("Excel hazırlanamadı: "+(err?.message||err))}
+  b.disabled=false;b.textContent="Excel'e aktar";
+};
+
+if(PIN){openApp();load()}else askPin();
 }
 </script>
 </body>

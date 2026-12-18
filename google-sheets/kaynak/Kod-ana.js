@@ -112,43 +112,72 @@ function ocr_(blob, ad) {
   }
 }
 
-/** Formdaki (düzeltilmiş) bilgileri tabloya yeni satır olarak yazar. */
-function kaydet(pin, f, belge) {
+/** Yeni poliçeyi tabloya ekler; row verilirse o satırı günceller. */
+function kaydet(pin, f, belge, row) {
   sifre_(pin);
   const sh = sayfa_();
-  const a = sh.getRange('A:A').getValues();
-  let row = a.length;
-  while (row > 1 && a[row - 1][0] === '') row--;
-  row++;
+  const yeni = !row;
+  if (yeni) {
+    const a = sh.getRange('A:A').getValues();
+    row = a.length;
+    while (row > 1 && a[row - 1][0] === '') row--;
+    row++;
+  }
   const tarih = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : ''; };
-  const prim = parseFloat(String(f.prim || '').replace(',', '.'));
-  sh.getRange(row, 1, 1, 10).setValues([[f.ad || '', f.tc ? "'" + f.tc : '', f.tel || '', f.sirket || '', f.tur || '', f.no ? "'" + f.no : '', (f.plaka || '').toUpperCase(), isNaN(prim) ? '' : prim, tarih(f.bas), tarih(f.bit)]]);
-  sh.getRange(row, 13).insertCheckboxes().setValue(false);
-  sh.getRange(row, 14, 1, 3).setValues([[f.not || '', belge ? '=HYPERLINK("' + belge + '","Belgeyi aç")' : '', new Date()]]);
+  const prim = parseFloat(String(f.prim || '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+  sh.getRange(row, 1, 1, 10).setValues([[f.ad || '', f.tc ? "'" + f.tc : '', f.tel ? "'" + f.tel : '', f.sirket || '', f.tur || '', f.no ? "'" + f.no : '', (f.plaka || '').toUpperCase(), isNaN(prim) ? '' : prim, tarih(f.bas), tarih(f.bit)]]);
+  sh.getRange(row, 13).insertCheckboxes().setValue(!!f.ren);
+  sh.getRange(row, 14).setValue(f.not || '');
+  if (yeni) sh.getRange(row, 15, 1, 2).setValues([[belge ? '=HYPERLINK("' + belge + '","Belgeyi aç")' : '', new Date()]]);
   return row;
+}
+
+function sil(pin, row) {
+  sifre_(pin);
+  sayfa_().deleteRow(row);
+  return true;
+}
+
+/** Tablonun Excel kopyasını hazırlar ve indirme bağlantısını döndürür. Önceki kopya silinir. */
+function excel(pin) {
+  sifre_(pin);
+  const ss = ss_(), sh = sayfa_();
+  const res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx&gid=' + sh.getSheetId(), {
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true
+  });
+  if (res.getResponseCode() >= 300) throw new Error('Excel hazırlanamadı (' + res.getResponseCode() + ')');
+  const ad = 'policeler-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd') + '.xlsx';
+  const p = PropertiesService.getScriptProperties();
+  const eski = p.getProperty('EXCEL');
+  if (eski) { try { DriveApp.getFileById(eski).setTrashed(true); } catch (e) {} }
+  const dosya = klasor_().createFile(res.getBlob().setName(ad));
+  dosya.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  p.setProperty('EXCEL', dosya.getId());
+  return 'https://drive.google.com/uc?export=download&id=' + dosya.getId();
 }
 
 function satirlar_() {
   const sh = sayfa_();
   const n = sh.getLastRow();
   if (n < 2) return [];
+  const tz = Session.getScriptTimeZone();
+  const gun = d => d instanceof Date ? Utilities.formatDate(d, tz, 'yyyy-MM-dd') : '';
   const bugun = new Date(); bugun.setHours(0, 0, 0, 0);
   return sh.getRange(2, 1, n - 1, 16).getValues().map((r, i) => {
     const bit = r[9] instanceof Date ? r[9] : null;
     return {
-      row: i + 2, ad: r[0], tc: String(r[1]), tel: String(r[2]), sirket: r[3], tur: r[4], no: String(r[5]), plaka: r[6],
-      bit: bit ? Utilities.formatDate(bit, Session.getScriptTimeZone(), 'yyyy-MM-dd') : '',
+      row: i + 2, ad: String(r[0]), tc: String(r[1]), tel: String(r[2]), sirket: String(r[3]), tur: String(r[4]), no: String(r[5]), plaka: String(r[6]),
+      prim: r[7] === '' ? '' : String(r[7]), bas: gun(r[8]), bit: gun(bit), not: String(r[13]),
       kalan: bit ? Math.round((new Date(bit.getFullYear(), bit.getMonth(), bit.getDate()) - bugun) / 864e5) : null,
       ren: r[12] === true
     };
   }).filter(s => s.ad || s.no);
 }
 
-/** Uygulamadaki "Yaklaşanlar" listesi. */
+/** Uygulamadaki listeler için tüm poliçeler, bitiş tarihine göre. */
 function liste(pin) {
   sifre_(pin);
-  return satirlar_().filter(s => !s.ren && s.kalan !== null && s.kalan <= 30 && s.kalan >= -60)
-    .sort((a, b) => a.kalan - b.kalan);
+  return satirlar_().sort((a, b) => (a.bit || '9').localeCompare(b.bit || '9'));
 }
 
 function yenilendi(pin, row) {
